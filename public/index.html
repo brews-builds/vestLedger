@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<title>VestLedger — Equity Vesting &amp; Schedule FA</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png" />
+<style>
+  :root {
+    --bg: #f3f6f8;
+    --card: #ffffff;
+    --text: #1f2933;
+    --text-strong: #0f172a;
+    --muted: #6b7684;
+    --faint: #c3cad3;
+    --border: #e6e9ee;
+    --row-line: #eff1f4;
+    --hover: #f8fafc;
+    --accent: #0f766e;
+    --accent-hover: #0b5f59;
+    --accent-soft: #e7f4f2;
+    --pos: #15803d;
+    --neg: #c2410c;
+    --radius: 14px;
+    --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.04);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Helvetica Neue", sans-serif;
+    background: linear-gradient(180deg, #e3f1ef 0px, #eef4f6 260px, var(--bg) 620px) no-repeat, var(--bg);
+    color: var(--text);
+    font-size: 13.5px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: inset 0 -2px 0 #14b8a6;
+    backdrop-filter: saturate(180%) blur(16px);
+    -webkit-backdrop-filter: saturate(180%) blur(16px);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 28px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-logo { width: 32px; height: 32px; border-radius: 8px; object-fit: cover; flex-shrink: 0; }
+  .brand h1 { font-size: 15.5px; margin: 0; font-weight: 650; letter-spacing: -0.01em; color: var(--text-strong); }
+  .brand .sub { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .actions .sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+  button {
+    font-family: inherit; font-size: 12.5px; font-weight: 500;
+    padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border);
+    background: #fff; color: var(--text); cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  button:hover { background: #f3f5f8; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover { background: var(--accent-hover); }
+  button.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  button.ghost:hover { background: #eef1f4; color: var(--text); }
+  button.danger { color: var(--neg); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  input[type="text"], select {
+    font-family: inherit; font-size: 12px; padding: 6px 9px;
+    border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: #fff;
+  }
+  input[type="text"]:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  input[type="checkbox"] { accent-color: var(--accent); }
+  .main { max-width: 1800px; margin: 0 auto; padding: 22px 28px 56px; }
+  .dropzone {
+    border: 1.5px dashed #c9d0d8; border-radius: var(--radius); background: #fff;
+    padding: 44px 24px; text-align: center; transition: all 0.15s ease; margin-bottom: 20px;
+  }
+  .dropzone.compact { padding: 12px 18px; display: flex; align-items: center; justify-content: space-between; text-align: left; }
+  .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); }
+  .dropzone h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; color: var(--text-strong); }
+  .dropzone p { margin: 0 auto; color: var(--muted); font-size: 13px; max-width: 720px; }
+  .banner { border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 12.5px; }
+  .banner ul { margin: 5px 0 0 18px; padding: 0; }
+  .banner-missing { background: #fef4f2; border: 1px solid #f9c9bf; color: #9a3412; }
+  .banner-dup { background: #fffaeb; border: 1px solid #f6dfa0; color: #8a5a00; }
+  .banner-ok { display: none !important; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 500; background: #ecfdf3; color: #067647; border: 1px solid #d1f1df;
+  }
+  .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #17b26a; }
+  .warnings {
+    background: #fffcf5; border: 1px solid #f3e2b8; color: #6b4a00;
+    border-radius: 12px; padding: 0; margin-bottom: 16px; font-size: 12.5px;
+  }
+  .warnings-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 9px 14px; }
+  .warnings-head .note-toggle {
+    border: none; background: transparent; padding: 0; font-weight: 600; color: #6b4a00; font-size: 12.5px;
+  }
+  .warnings-head .note-toggle:hover { background: transparent; text-decoration: underline; }
+  .warnings-head .caret { display: inline-block; transition: transform 0.15s ease; font-size: 10px; }
+  .warnings.open .caret { transform: rotate(90deg); }
+  .warnings ul { margin: 0; padding: 0 14px 10px 14px; list-style: none; display: none; }
+  .warnings.open ul { display: block; }
+  .warnings li { display: flex; align-items: flex-start; gap: 8px; justify-content: space-between; overflow-wrap: anywhere; padding: 5px 0; border-top: 1px solid #f6ebcf; }
+  .warnings button.note-x {
+    flex-shrink: 0; padding: 0 7px; font-size: 14px; line-height: 18px;
+    border: 1px solid transparent; background: transparent; color: #8a6a1f;
+  }
+  .warnings button.note-x:hover { background: #fbefcf; }
+  .warnings button.note-link { padding: 2px 9px; font-size: 11.5px; background: transparent; border-color: #ecd9a6; color: #6b4a00; }
+  .warnings button.note-link:hover { background: #fbefcf; }
+  .notes-restore { font-size: 12px; color: var(--muted); margin: -8px 0 16px; }
+  .notes-restore button { padding: 2px 9px; font-size: 11.5px; margin-left: 6px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .kpi { background: var(--card); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); border: 1px solid var(--border); }
+  .kpi { position: relative; overflow: hidden; border-top: 3px solid var(--kpi, var(--accent)); }
+  .kpi:nth-child(1) { --kpi: #0f766e; --kpi-bg: #f0faf8; }
+  .kpi:nth-child(2) { --kpi: #0369a1; --kpi-bg: #f0f8fd; }
+  .kpi:nth-child(3) { --kpi: #4f46e5; --kpi-bg: #f4f4fe; }
+  .kpi:nth-child(4) { --kpi: #c2410c; --kpi-bg: #fff6f1; }
+  .kpi:nth-child(5) { --kpi: #a16207; --kpi-bg: #fffaee; }
+  .kpi:nth-child(6) { --kpi: #be185d; --kpi-bg: #fdf2f8; }
+  .kpi { background: linear-gradient(180deg, var(--kpi-bg, #fff) 0%, #fff 70%); }
+  .kpi .label { color: var(--kpi) !important; }
+  .kpi .label { font-size: 11px; color: var(--muted); font-weight: 600; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .kpi .val { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; color: var(--text-strong); }
+  .kpi .hint { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .kpi.clickable { cursor: pointer; }
+  .kpi.clickable:hover { box-shadow: 0 0 0 2px #f9a8d4, var(--shadow); }
+  .kpi .more { font-size: 11.5px; color: #be185d; margin-top: 6px; font-weight: 600; }
+  .max-detail { margin: 0 0 24px; }
+  .fdc-summary { margin: 0 0 12px 18px; padding: 0; line-height: 1.6; }
+  .fdc-summary li { margin: 2px 0; }
+  td.details-wrap { min-width: 220px; white-space: normal; }
+  .fdc-flag { color: #b42318; font-size: 12.5px; line-height: 1.4; margin: 2px 0; min-width: 260px; }
+  .badge-info { background: #eff8ff; color: #175cd3; }
+  .badge-muted { background: #f2f4f7; color: #475467; }
+  .max-detail table td.acct { background: #fdf2f8; font-weight: 600; color: var(--text-strong); }
+  .max-detail table tr.sub td { background: #fafafa; font-weight: 600; }
+  .max-detail table tr.grand td { background: #fce7f3; font-weight: 700; color: var(--text-strong); }
+  .max-detail .foot { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+  .tabs { display: inline-flex; gap: 2px; background: #d7ebe8; padding: 3px; border-radius: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+  .tab {
+    padding: 6px 14px; font-size: 12.5px; font-weight: 500; color: var(--muted);
+    border: none; background: transparent; border-radius: 8px; cursor: pointer;
+  }
+  .tab:hover { color: var(--text); background: transparent; }
+  .tab.active { color: var(--accent); background: #fff; box-shadow: 0 1px 2px rgba(16,24,40,0.08); font-weight: 600; }
+  .card {
+    background: var(--card); border-radius: var(--radius); padding: 18px 20px 14px;
+    box-shadow: var(--shadow); border: 1px solid var(--border);
+    margin-bottom: 20px;
+  }
+  /* Each table scrolls inside its own frame so the header row can stay pinned while scrolling */
+  .table-scroll {
+    overflow: auto; max-height: calc(100vh - 150px);
+    border: 1px solid var(--border); border-radius: 10px;
+  }
+  .toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+  .toolbar h3 { border-left: 3px solid #14b8a6; padding-left: 9px; }
+  .toolbar .subtitle { padding-left: 12px; }
+  .toolbar h3 { margin: 0; font-size: 15px; font-weight: 650; color: var(--text-strong); letter-spacing: -0.01em; }
+  .toolbar .subtitle { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+  .entity-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 12px 0 10px; margin-top: 4px; border-top: 1px solid var(--border);
+    font-size: 12px; color: var(--muted);
+  }
+  .acct-bar { margin-top: 10px; }
+  .acct-table { width: auto; }
+  .acct-table td, .acct-table th { padding: 4px 10px; }
+  .acct-table input, .acct-table select { font-family: inherit; font-size: 12px; padding: 4px 7px; border: 1px solid var(--border); border-radius: 7px; background: #fff; }
+  .badge-ok { background: #ecfdf3; color: #067647; }
+  .badge-warn { background: #fef3f2; color: #b42318; }
+  .pill-group { display: inline-flex; background: #eceff3; border-radius: 8px; padding: 2px; flex-wrap: wrap; }
+  .pill-group button { border: none; background: transparent; padding: 4px 10px; font-size: 12px; border-radius: 6px; color: var(--muted); }
+  .pill-group button.active { background: #fff; box-shadow: 0 1px 2px rgba(16,24,40,0.1); font-weight: 600; color: var(--text-strong); }
+  label.check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text); }
+  /* Column picker */
+  .col-picker { position: relative; }
+  .col-menu {
+    position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 230px;
+    background: #fff; border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(16,24,40,0.14); padding: 8px;
+  }
+  .col-menu .col-menu-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 4px 8px 6px; }
+  .col-menu label { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 7px; cursor: pointer; color: var(--text); font-size: 12.5px; }
+  .col-menu label:hover { background: var(--hover); }
+  .col-menu label.locked { color: var(--muted); cursor: default; }
+  .col-menu .col-menu-foot { display: flex; justify-content: space-between; border-top: 1px solid var(--border); margin-top: 6px; padding-top: 6px; }
+  .col-menu .col-menu-foot button { font-size: 12px; padding: 4px 8px; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+  th {
+    text-align: left; font-weight: 600; color: var(--muted); vertical-align: bottom;
+    position: sticky; top: 0; z-index: 2; background: #e4f2ef; color: #115e59;
+    border-bottom: 1px solid #b9dcd6; padding: 8px 10px;
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em;
+    white-space: normal; overflow-wrap: normal; hyphens: manual;
+  }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--row-line); vertical-align: top; overflow-wrap: break-word; }
+  /* Vertical grid lines between columns */
+  th + th, td + td { border-left: 1px solid var(--row-line); }
+  th + th { border-left-color: #cde5e1; }
+  .table-scroll { border-color: #cfe3df; }
+  /* Details column: capped width, two lines, full text on hover or click */
+  td.details { max-width: 280px; min-width: 160px; cursor: pointer; }
+  td.details .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  td.details.expanded .clamp { display: block; -webkit-line-clamp: unset; }
+  tbody tr:not(.year-row):not(.total-row):not(.subtotal-row):not(.balance-row):nth-child(even) td { background: #fbfcfd; }
+  tbody tr:not(.year-row):not(.total-row):hover td { background: #f0f8f7; }
+  td.num.pos { background-image: linear-gradient(#ecfdf3, #ecfdf3); }
+  td.num.neg { background-image: linear-gradient(#fff4ed, #fff4ed); }
+  /* Free-text cells (notes, addresses, file names) wrap instead of widening the table */
+  td.wrap { min-width: 120px; overflow-wrap: anywhere; }
+  td.wrap-wide { min-width: 180px; overflow-wrap: anywhere; }
+  th.num { white-space: normal; }
+  td.num .muted { white-space: normal; }
+  .total-row td.num { white-space: normal; }
+  .nil { color: var(--faint); }
+  .meta-details { margin-top: 2px; }
+  .meta-details summary { cursor: pointer; color: var(--accent); font-size: 12px; width: fit-content; }
+  .meta-details div { margin-top: 3px; }
+  td.num .cash-sub { white-space: nowrap; }
+  /* Schedule FA: compact the wide ITR-layout tables */
+  #faA2Table, #faA3Table { font-size: 12px; }
+  #faA2Table th, #faA2Table td, #faA3Table th, #faA3Table td { padding: 7px 6px; }
+  #faA2Table th, #faA3Table th { font-size: 10.5px; letter-spacing: 0.02em; }
+  #faA2Table td.wrap, #faA3Table td.wrap { min-width: 96px; }
+  #faA2Table td.wrap-wide, #faA3Table td.wrap-wide { min-width: 140px; }
+  /* "Both" currency view stacks USD under the INR value instead of separate columns */
+  .usd-sub { display: none; }
+  .mode-both .col-usd { display: none; }
+  .mode-both .usd-sub { display: block; }
+  .mode-both th .usd-sub { display: inline; }
+  @media (max-width: 1200px) {
+    .main { padding: 16px 14px 40px; }
+    .topbar { padding: 10px 14px; }
+    .card { padding: 14px 12px 6px; }
+    table { font-size: 12px; }
+    th, td { padding: 7px 6px; }
+    td.wrap-wide { min-width: 150px; }
+  }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dt { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .hide-usd .col-usd { display: none; }
+  .hide-inr .col-inr { display: none; }
+  .year-row td {
+    background: #eef1fb; font-weight: 650; font-size: 13px; color: #3730a3;
+    border-bottom: 1px solid var(--border); padding: 7px 10px; letter-spacing: -0.01em;
+  }
+  .subtotal-row td { background: #f1f5fb; color: #33407a; font-weight: 600; border-top: 1px solid var(--border); }
+  .total-row td { background: #d5efea; font-weight: 650; border-top: 2px solid #14b8a6; border-bottom: none; color: var(--text-strong); }
+  .total-row td + td, .subtotal-row td + td { border-left-color: #d7ebe7; }
+  .empty-year td { color: var(--muted); font-size: 12px; font-style: italic; padding: 7px 10px; }
+  .pos { color: var(--pos); }
+  .neg { color: var(--neg); }
+  .badge {
+    display: inline-block; padding: 1px 8px; border-radius: 6px;
+    font-size: 11px; font-weight: 600; white-space: nowrap; line-height: 18px;
+  }
+  .badge-buy { background: #ecfdf3; color: #067647; }
+  .badge-sell { background: #fef3f2; color: #b42318; }
+  .badge-grant { background: #eff4ff; color: #3538cd; }
+  .badge-mmkt { background: #f2f4f7; color: #475467; }
+  .badge-bal { background: #f2f4f7; color: #475467; }
+  .balance-row td { background: #fbfaf5; color: #6b6a5e; }
+  .balance-row td strong { color: var(--text); font-weight: 600; }
+  .empty { text-align: center; color: #98a2b3; padding: 28px; }
+  .hidden { display: none !important; }
+  .spinner {
+    display: inline-block; width: 14px; height: 14px;
+    border: 2px solid #d0d5dd; border-top-color: var(--accent);
+    border-radius: 50%; animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+<meta name="vl-assets" data-worker="/js/py-worker.js?v=dc809a862b&bundle=%2Fpython%2Fvestledger_bundle.zip%3Fv%3D00d9040c66" />
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <img src="/assets/logo.png" class="brand-logo" alt="VestLedger logo" />
+    <div>
+      <h1>VestLedger</h1>
+      <div class="sub"><span id="statusSub">Add periodic Stock Plan Services Report PDFs to begin</span><span id="coverageChip" class="chip hidden"></span></div>
+    </div>
+  </div>
+  <div class="actions">
+    <button class="primary" id="btnAddFiles">+ Add Files (PDF/CSV/ITR)</button>
+    <button id="btnAddFolder">+ Add Folder</button>
+    <button id="btnExport" disabled>Export HTML</button>
+    <span class="sep"></span>
+    <button id="btnClear" class="ghost danger" disabled>Clear</button>
+    <button id="btnQuit" class="ghost" title="Close VestLedger">Quit</button>
+  </div>
+</div>
+
+<div class="main">
+  <div id="dropzone" class="dropzone">
+    <div>
+      <h2 id="dzTitle">Drop Fidelity or Morgan Stanley PDF, Interactive Brokers CSV statements, or filed ITRs here</h2>
+      <p id="dzDesc">100% local processing. Supports Fidelity Stock Plan Services Reports (.pdf), Morgan Stanley / Shareworks stock plan statements (.pdf) Interactive Brokers Transaction History / Dividend exports (.csv), and filed ITR-2 / ITR-3 returns (.pdf or portal .json) for the FAST-DS check. Duplicates are automatically skipped.</p>
+    </div>
+  </div>
+  <div id="dzLoading" class="banner hidden" style="background:#f0fdfa; border:1px solid #99f6e4; color:#115e59; display:flex; align-items:center; gap:8px;">
+    <span class="spinner"></span> <span>Parsing PDFs &amp; updating rates…</span>
+  </div>
+
+  <div id="missingBanner" class="banner banner-missing hidden"></div>
+  <div id="dupBanner" class="banner banner-dup hidden"></div>
+  <div id="okBanner" class="banner banner-ok hidden"></div>
+  <div id="warningsBox" class="warnings hidden"></div>
+  <div id="notesRestore" class="notes-restore hidden"></div>
+
+  <div id="dashboard" class="hidden">
+    <div class="kpis" id="kpiStrip"></div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="trades">Vesting, Buying &amp; Selling</button>
+      <button class="tab" data-tab="dividends">Dividends &amp; Tax Withheld</button>
+      <button class="tab" data-tab="schedulefa">Schedule FA (A2 &amp; A3)</button>
+      <button class="tab" data-tab="indiatax">India Tax (FY)</button>
+      <button class="tab" data-tab="fastds">FAST-DS 2026</button>
+      <button class="tab" data-tab="statements">Statements &amp; Holdings</button>
+    </div>
+
+    <div id="panel-trades" class="card">
+      <div class="toolbar">
+        <div>
+          <h3>Vesting, Buying &amp; Selling</h3>
+          <div class="subtitle">Grouped by calendar year · opening and closing holdings · FIFO lots on sales</div>
+        </div>
+        <div class="controls">
+          <label class="check"><input type="checkbox" id="chkGrants" checked /> RSU grants</label>
+          <label class="check"><input type="checkbox" id="chkCashTxs" checked /> Cash deposits</label>
+          <div class="col-picker">
+            <button id="btnColumns" aria-haspopup="true" aria-expanded="false">Columns <span class="muted" id="colCount"></span></button>
+            <div class="col-menu hidden" id="colMenu"></div>
+          </div>
+        </div>
+      </div>
+      <table id="tradesTable">
+        <thead id="tradesHead"></thead>
+        <tbody id="tradesBody"></tbody>
+      </table>
+    </div>
+
+    <div id="panel-dividends" class="card hidden">
+      <div class="toolbar">
+        <h3>Dividends &amp; Foreign Tax Withheld (Grouped by Year)</h3>
+        <div class="controls">
+          <div class="pill-group" id="divFilterGroup">
+            <button class="active" data-filter="all">All</button>
+            <button data-filter="stock" id="btnFilterStock">Stock</button>
+            <button data-filter="mmkt">Money Market</button>
+          </div>
+          <label class="check" title="Dividend equivalents paid by the employer with an RSU vest are taxed as salary, not as a foreign dividend. They are always kept out of the totals."><input type="checkbox" id="chkAccrued" /> Show RSU Accrued Cash (payroll, not in totals)</label>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th><th>Security</th><th>Category</th>
+            <th class="num">Gross Dividend</th><th class="num">Foreign Tax Withheld</th><th class="num">Net Dividend</th>
+          </tr>
+        </thead>
+        <tbody id="divsBody"></tbody>
+      </table>
+    </div>
+
+    <div id="panel-statements" class="hidden">
+      <div class="card">
+        <div class="toolbar"><h3>Loaded Statements &amp; Period-End Holdings</h3></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Period</th><th>File</th>
+              <th class="num">Trades</th><th class="num">Dividends</th>
+              <th class="num">Ending Shares</th><th class="num">Price</th>
+              <th class="num">Cost Basis</th><th class="num">Core Cash</th>
+              <th class="num">Unvested RSUs</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="stmtsBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="toolbar"><h3>Open FIFO Lots (from Loaded Statements)</h3></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Ticker</th><th>Acquired / Vest Date</th>
+              <th class="num">Original Qty</th><th class="num">Remaining Qty</th><th class="num">Cost / Share</th>
+            </tr>
+          </thead>
+          <tbody id="lotsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="panel-indiatax" class="hidden">
+      <div class="card">
+        <div class="toolbar">
+          <div>
+            <h3>India Tax Pack — Financial Year (April–March)</h3>
+            <div class="muted" id="itCoverage" style="margin-top:2px;"></div>
+          </div>
+          <div class="controls">
+            <div class="pill-group" id="itFyPills"></div>
+          </div>
+        </div>
+        <div class="kpis" id="itKpis" style="margin-bottom:6px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <h3>Schedule CG — Capital Gains on Foreign Shares</h3>
+          <div class="muted">One row per lot sold · INR = USD gain × SBI TTBR on the last day of the month before the sale (Rule 115)</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Ticker</th><th>Broker</th><th>Acquired</th><th>Sold</th><th class="num">Qty</th><th>Term</th>
+              <th class="num">Sale Value</th><th class="num">Brokerage</th><th class="num">Cost</th><th class="num">Gain (USD)</th>
+              <th class="num">Rate</th><th class="num">Gain (INR ₹)</th><th class="num" title="Sale at the Rule 115 rate, cost at the SBI TTBR on the acquisition date">Alt. Gain (INR ₹)</th><th>234C Period</th>
+            </tr>
+          </thead>
+          <tbody id="itCgBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <h3>Advance Tax Periods (Section 234C)</h3>
+          <div class="muted">Gross amounts in INR by the period they arose · used in Schedule CG and Schedule OS accrual tables</div>
+        </div>
+        <table>
+          <thead><tr id="itPeriodHead"></tr></thead>
+          <tbody id="itPeriodBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <h3>Schedule OS — Foreign Dividends &amp; Interest</h3>
+          <div class="muted">INR at SBI TTBR on the last day of the month before payment (Rule 115); tax withheld converted the same way (Rule 128) · RSU accrued cash left out (salary)</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Paid On</th><th>Security</th><th>Broker</th><th>Type</th><th>Country</th>
+              <th class="num">Gross (USD)</th><th class="num">Tax Withheld (USD)</th><th class="num">Rate</th>
+              <th class="num">Gross (INR ₹)</th><th class="num">Tax Withheld (INR ₹)</th><th>234C Period</th>
+            </tr>
+          </thead>
+          <tbody id="itIncBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <h3 id="itFsiTitle">Schedule FSI / TR &amp; Foreign Tax Credit Form</h3>
+          <div class="muted">By country and head of income · credit is the lower of the foreign tax and the Indian tax on that income</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Country</th><th>Head</th><th>Income</th><th class="num">Income (INR ₹)</th><th class="num">Tax Paid Abroad (INR ₹)</th>
+              <th class="num">Foreign Rate</th><th>Treaty Article</th><th>Relief u/s</th><th class="num">Credit (INR ₹)</th>
+            </tr>
+          </thead>
+          <tbody id="itFsiBody"></tbody>
+        </table>
+        <div class="muted" id="itNotes" style="margin-top:8px;"></div>
+      </div>
+    </div>
+
+    <div id="panel-fastds" class="hidden">
+      <div class="card" id="fdcCard">
+        <div class="toolbar">
+          <div>
+            <h3>FAST-DS 2026 — check against filed ITRs</h3>
+            <div class="subtitle">Schedule FA of each filed return (ITR-2 / ITR-3 PDF or portal JSON) compared with the statements · ITR-1 and ITR-4 have no Schedule FA</div>
+          </div>
+        </div>
+        <ul class="fdc-summary" id="fdcSummary"></ul>
+        <div class="table-scroll"><table>
+          <thead>
+            <tr>
+              <th>Calendar year</th><th colspan="2">Item</th>
+              <th class="num">Peak (statements)</th><th class="num">Peak (declared)</th>
+              <th class="num">Closing (statements)</th><th class="num">Closing (declared)</th><th>Result</th>
+            </tr>
+          </thead>
+          <tbody id="fdcYearsBody"></tbody>
+        </table></div>
+      </div>
+
+      <div class="card" id="fdcCatBCard">
+        <div class="toolbar">
+          <div>
+            <h3>Category B candidates — assets left out of Schedule FA</h3>
+            <div class="subtitle">Held on 31-03-2026 and missing from Schedule FA of a filed return · flat fee ₹1,00,000 for all of them (FAQ Q52) · value as on 31-03-2026</div>
+          </div>
+        </div>
+        <div class="table-scroll"><table>
+          <thead>
+            <tr>
+              <th>Broker</th><th>Account</th><th>Asset</th><th>Date of acquiring</th><th class="num">Quantity</th>
+              <th>Left out in CY</th><th class="num">FMV (USD)</th><th class="num">FMV (INR ₹)</th>
+            </tr>
+          </thead>
+          <tbody id="fdcCatBBody"></tbody>
+        </table></div>
+        <div class="muted" id="fdcNotes" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="card" id="fdcCatACard">
+        <div class="toolbar">
+          <div>
+            <h3>Category A candidates — foreign income not offered to tax</h3>
+            <div class="subtitle">Financial years up to 2025-26 · 30% tax + equal additional amount = 60% of the income, no credit for US tax withheld (FAQ Q17, Q87) · limit ₹1 crore</div>
+          </div>
+        </div>
+        <div class="table-scroll"><table>
+          <thead>
+            <tr>
+              <th>Financial year</th><th>Income</th><th class="num">Amount (INR ₹)</th><th class="num">US tax withheld</th>
+              <th>Why</th><th>Result</th><th class="num">60% if declared</th><th>Other route</th>
+            </tr>
+          </thead>
+          <tbody id="fdcCatABody"></tbody>
+        </table></div>
+        <div class="muted" id="fdcCatANotes" style="margin-top:8px;"></div>
+      </div>
+
+      <div id="maxAssetsDetail" class="card max-detail hidden"></div>
+
+      <div class="card hidden" id="bmaCard">
+        <div class="toolbar">
+          <h3>Black Money Act — ₹20 lakh test by Financial Year</h3>
+          <div class="muted">Highest value of all loaded accounts together on any day of the FY (April–March), at that day's SBI TT buying rate</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Financial Year</th><th>Days covered</th><th>Highest on</th>
+              <th class="num">Value (USD)</th><th class="num">SBI TTBR</th><th class="num">Value (INR ₹)</th><th>₹20 lakh test</th>
+            </tr>
+          </thead>
+          <tbody id="bmaBody"></tbody>
+        </table>
+        <div class="muted" id="bmaNotes" style="margin-top:6px;"></div>
+      </div>
+
+      <div class="card hidden" id="fastDsCard">
+        <div class="toolbar">
+          <h3>FAST-DS 2026 — Valuation on 31-03-2026</h3>
+          <div class="muted">Quoted shares: higher of cost and average of the day's high/low (Rule 3, FAQ Q24/Q25) · USD→INR at RBI reference rate ₹94.6543 (FAQ Q55) · Declare only assets omitted from Schedule FA of a filed ITR</div>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Broker</th><th>Account</th><th>Ticker</th><th>Date of Acquiring</th><th class="num">Quantity</th>
+              <th class="num">Cost / Share (USD)</th><th class="num">Avg High-Low (USD)</th><th>FMV Basis</th>
+              <th class="num">FMV (USD)</th><th class="num">FMV (INR ₹<span class="usd-sub"> / USD $</span>)</th>
+            </tr>
+          </thead>
+          <tbody id="fastDsBody"></tbody>
+        </table>
+        <div class="muted" id="fastDsNotes" style="margin-top:6px;"></div>
+      </div>
+    </div>
+
+    <div id="panel-schedulefa" class="hidden">
+      <div class="card">
+        <div class="toolbar">
+          <div>
+            <h3>Schedule FA — Calendar Year Foreign Asset Reporting (INR via SBI TT Buy Rate)</h3>
+            <div class="muted" id="faMeta" style="margin-top:2px;"></div>
+          </div>
+          <div class="controls">
+            <div class="pill-group" id="faCurrencyPills">
+              <button class="active" data-curr="both">Both</button>
+              <button data-curr="inr">INR (₹)</button>
+              <button data-curr="usd">USD ($)</button>
+            </div>
+            <div class="pill-group" id="faYearPills"></div>
+            <button id="btnRefreshRates">Refresh Rates</button>
+            <button class="primary" id="btnExportXlsx">Export Schedule FA (.xlsx)</button>
+          </div>
+        </div>
+        <div class="entity-bar">
+          <span><strong>Entity HQ (A3):</strong></span>
+          <input type="text" id="inpEntityAddress" placeholder="Entity HQ street address, city, state" style="width:250px;" />
+          <input type="text" id="inpEntityZip" placeholder="ZIP" style="width:80px;" />
+          <button id="btnSaveEntity">Apply</button>
+        </div>
+        <div class="acct-bar" id="acctBar">
+          <div class="muted" style="margin-bottom:4px;"><strong>Table A2 accounts</strong> · opening date and status for each account (blank date = first loaded statement) · press Apply to recalculate</div>
+          <table class="acct-table">
+            <thead><tr><th>Broker</th><th>Account</th><th>Account Opening Date</th><th>Status</th><th>Date from</th></tr></thead>
+            <tbody id="faAcctBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <h3>Table A2 — Foreign Custodial Accounts</h3>
+          <div class="muted">One row per Nature of Amount per calendar year · Verify Money Market / RSU Accrued Cash character against Form 1042-S &amp; payslip</div>
+        </div>
+        <table id="faA2Table">
+          <thead>
+            <tr>
+              <th>Sl.No.</th><th>Country Name</th><th>Country Code</th><th>Name of Institution</th>
+              <th>Address of Institution</th><th>ZIP Code</th><th>Account Number</th>
+              <th>Status (Owner/<wbr>Beneficial Owner/<wbr>Beneficiary)</th><th>Account Opening Date</th>
+              <th class="num col-usd">Peak Balance (USD)</th><th class="num col-inr">Peak Balance (INR ₹<span class="usd-sub"> / USD $</span>)</th>
+              <th class="num col-usd">Closing Balance (USD)</th><th class="num col-inr">Closing Balance (INR ₹<span class="usd-sub"> / USD $</span>)</th>
+              <th>Nature of Amount</th><th class="num col-usd">Gross Amount Paid/Credited (USD)</th>
+              <th class="num col-inr">Gross Amount Paid/Credited (INR ₹<span class="usd-sub"> / USD $</span>)</th><th>Notes</th>
+            </tr>
+          </thead>
+          <tbody id="faA2Body"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <h3>Table A3 — Foreign Equity and Debt Interest</h3>
+          <div class="muted">One row per RSU vest lot · Peak maximizes (shares × price × SBI TTBR) · Dividends pro-rata</div>
+        </div>
+        <table id="faA3Table">
+          <thead>
+            <tr>
+              <th>Sl.No.</th><th>Country Name</th><th>Country Code</th><th>Name of Entity</th>
+              <th>Address of Entity</th><th>ZIP Code</th><th>Nature of Entity / Interest</th>
+              <th>Date of Acquiring</th>
+              <th class="num col-usd">Initial Investment (USD)</th><th class="num col-inr">Initial Investment (INR ₹<span class="usd-sub"> / USD $</span>)</th>
+              <th class="num col-usd">Peak Value (USD)</th><th class="num col-inr">Peak Value (INR ₹<span class="usd-sub"> / USD $</span>)</th>
+              <th class="num col-usd">Closing Value (USD)</th><th class="num col-inr">Closing Value (INR ₹<span class="usd-sub"> / USD $</span>)</th>
+              <th class="num col-usd">Gross Amount Paid/Credited (USD)</th><th class="num col-inr">Gross Amount Paid/Credited (INR ₹<span class="usd-sub"> / USD $</span>)</th>
+              <th>Nature of Income</th>
+              <th class="num col-usd">Gross Proceeds from Sale (USD)</th><th class="num col-inr">Gross Proceeds from Sale (INR ₹<span class="usd-sub"> / USD $</span>)</th>
+            </tr>
+          </thead>
+          <tbody id="faA3Body"></tbody>
+        </table>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="/js/pyodide-bridge.js?v=cd83a55eb8"></script>
+<script src="/js/app.js?v=270e268d07"></script>
+</body>
+</html>

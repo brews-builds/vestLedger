@@ -1,0 +1,21 @@
+name = "vestledger"
+main = "src/worker.js"
+compatibility_date = "2026-01-01"
+preview_urls = false
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[ratelimits]]
+name = "MARKET_RATE_LIMITER"
+namespace_id = "1001"
+
+[ratelimits.simple]
+limit = 100
+period = 60
+
+[vars]
+# Override in Cloudflare Dashboard -> Settings -> Variables with a real contact email
+SEC_USER_AGENT = "VestLedger web-tool vestledger@example.com"
